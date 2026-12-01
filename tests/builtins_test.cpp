@@ -145,6 +145,7 @@ int main() {
       {"ja.expandIterationMarks", u8"いすゞ", u8"いすず"},
       {"ja.kanjiNumbers", u8"１２", u8"一二"},
       {"ja.stripMiddleDots", u8"ア・イ", u8"アイ"},
+      {"ja.stripMiddleDots", u8"ア・イ・", u8"アイ・"},
   };
   for (const auto& c : japanese) {
     check(c.builtin, c.input, c.expected);
