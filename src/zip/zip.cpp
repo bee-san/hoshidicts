@@ -330,6 +330,13 @@ bool Zip::read_local_headers(const std::vector<uint64_t>& local_header_offsets) 
     if (!lfh) {
       return false;
     }
+    // A damaged file (a hole, or a copy cut short and resumed) can leave anything
+    // here; without the signature the sizes read below would be noise, and the
+    // disagreement would be blamed on the writer.
+    if (read_at<uint32_t>(lfh, 0) != 0x04034b50) {
+      error = "archive entry " + e.name + " has a damaged local header";
+      return false;
+    }
     // General-purpose bit 3 lets a local header leave its sizes zero and put
     // them in a data descriptor after the data (APPNOTE 4.4.4, 4.4.8, 4.4.9).
     // Some writers zero only one of the two (the compressed size, while the
@@ -371,7 +378,7 @@ bool Zip::read_local_headers(const std::vector<uint64_t>& local_header_offsets) 
     };
     if (!local_size_agrees(lfh_compressed, e.compressed_size) ||
         !local_size_agrees(lfh_uncompressed, e.uncompressed_size)) {
-      error = "archive entry sizes disagree between headers";
+      error = "archive entry " + e.name + " sizes disagree between headers";
       return false;
     }
     const uint64_t data_offset = lfh_offset + 30 + lfh_name_len + lfh_extra_len;
