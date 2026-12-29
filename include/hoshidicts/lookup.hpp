@@ -35,6 +35,14 @@ struct LookupOptions {
   // them. lookup_dictionary never returns them. Off, the results are exactly
   // those without it.
   bool metadata_only_terms = false;
+  // Prefer a word written as the text is, for Japanese; Yomitan has none of
+  // these rules. A longer match that needed another spelling comes after a
+  // shorter word that is there as written, has a higher score and is from a
+  // dictionary ranked at least as high (だな: だ before ダナ). A prefix that cuts
+  // a voiced mark off its kana (ｽ of ｽﾞ) is looked up only as written. Also
+  // turns on the Japanese pack's stretchedAdjective processor (スゴーイ is
+  // すごい). Off, the results are exactly those without it.
+  bool prefer_written = false;
   // The language pack (docs/languages.md, section 9). An unknown code throws
   // std::invalid_argument; there is no fallback.
   std::string language = "ja";
