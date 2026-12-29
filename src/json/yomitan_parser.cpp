@@ -584,8 +584,8 @@ bool yomitan_parser::has_shown_definition(std::string_view definitions) {
 void yomitan_parser::add_glossary_image_paths(std::string_view glossary, std::vector<std::string>& paths) {
   // Every image names a path; few glossaries do, so only those are scanned.
   // JSON has a quote every few bytes, where a search that starts with one stops.
-  static const std::boyer_moore_horspool_searcher path_key(std::string_view("\"path\"").begin(),
-                                                           std::string_view("\"path\"").end());
+  static constexpr std::string_view path_key_text = "\"path\"";
+  static const std::boyer_moore_horspool_searcher path_key(path_key_text.begin(), path_key_text.end());
   if (std::search(glossary.begin(), glossary.end(), path_key) == glossary.end()) {
     return;
   }
