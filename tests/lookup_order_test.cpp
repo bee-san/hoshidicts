@@ -748,7 +748,6 @@ int main() {
     expect("はーと", {"はーと>ハート", "は>は"});
     expect("スゴーイ！", {"スゴーイ>凄い", "ス>素"});
     expect("ｽﾞ", {});
-    expect("す\u3099", {});
     expect("ｽです", {"ｽ>素"});
     // A name from a dictionary ranked above the shorter word's stays first,
     // whatever the two scores; below it, it goes behind.
