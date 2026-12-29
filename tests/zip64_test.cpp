@@ -196,7 +196,7 @@ int main() {
 
   {
     const ImportResult result = import_archive(root, "zip64-forged", {.forged_local_size = 4096});
-    check(!result.success && result.error == "archive entry sizes disagree between headers",
+    check(!result.success && result.error == "archive entry term_bank_1.json sizes disagree between headers",
           "a local Zip64 size that disagrees is refused: " + result.error);
   }
   {

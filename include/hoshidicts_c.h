@@ -219,6 +219,7 @@ typedef struct hd_language_request {
   size_t language_option_count;
   const char* const* pos_filter_exempt;
   size_t pos_filter_exempt_count;
+  int prefer_written;                   // 1: LookupOptions::prefer_written, for Japanese
 } hd_language_request;
 
 // A lookup over every pack `languages` holds; `languages` must outlive it.

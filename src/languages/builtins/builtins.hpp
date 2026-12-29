@@ -48,6 +48,7 @@ void ja_standardize_kanji(const std::u32string& in, std::u32string& out);
 void ja_expand_iteration_marks(const std::u32string& in, std::u32string& out);
 void ja_kanji_numbers(const std::u32string& in, std::u32string& out);
 void ja_strip_middle_dots(const std::u32string& in, std::u32string& out);
+void ja_stretched_adjective(const std::u32string& in, std::u32string& out);
 void ja_neko_speech(const std::string& text, std::vector<std::string>& out);
 
 // Korean (hangul.cpp): hangul-js 0.2.6's disassemble(str, false).join('')

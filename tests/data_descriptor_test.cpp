@@ -42,6 +42,7 @@ struct Layout {
   bool descriptor = true;           // set bit 3 and write a signed data descriptor
   uint32_t forged_local_size = 0;   // when nonzero, record this local size for the term bank
   bool local_uncompressed = false;  // with bit 3, record only the uncompressed size locally
+  bool damaged_local_header = false;  // zero the term bank's local header, as a damaged file has it
 };
 
 // A stored (method 0) ZIP: local headers, then the central directory, then EOCD.
@@ -104,6 +105,11 @@ std::string build_zip(const std::vector<std::pair<std::string, std::string>>& fi
   put<uint32_t>(out, static_cast<uint32_t>(central.size()));
   put<uint32_t>(out, central_offset);
   put<uint16_t>(out, 0);
+  if (layout.damaged_local_header) {
+    const std::string header = "term_bank_1.json";
+    const size_t at = out.find(header);
+    if (at != std::string::npos) out.replace(at - 30, 30, 30, '\0');
+  }
   return out;
 }
 
@@ -167,15 +173,23 @@ int main() {
     const ImportResult result =
         import_archive(root, "forged-descriptor", {.descriptor = true, .forged_local_size = 4096});
     check(!result.success, "a bit-3 local header that records other sizes is refused");
-    check(result.error == "archive entry sizes disagree between headers",
-          "the bit-3 disagreement names the size check, got: " + result.error);
+    check(result.error == "archive entry term_bank_1.json sizes disagree between headers",
+          "the bit-3 disagreement names the entry and the size check, got: " + result.error);
   }
 
   {
     const ImportResult result = import_archive(root, "forged-plain", {.descriptor = false, .forged_local_size = 4096});
     check(!result.success, "a local header without bit 3 that records other sizes is refused");
-    check(result.error == "archive entry sizes disagree between headers",
-          "the plain disagreement names the size check, got: " + result.error);
+    check(result.error == "archive entry term_bank_1.json sizes disagree between headers",
+          "the plain disagreement names the entry and the size check, got: " + result.error);
+  }
+
+  {
+    // A file with a hole in it: the local header is zeros, so its sizes mean nothing.
+    const ImportResult result = import_archive(root, "damaged-header", {.damaged_local_header = true});
+    check(!result.success, "a damaged local header is refused");
+    check(result.error == "archive entry term_bank_1.json has a damaged local header",
+          "a damaged local header is named as damaged, not as a size disagreement, got: " + result.error);
   }
 
   std::filesystem::remove_all(root);

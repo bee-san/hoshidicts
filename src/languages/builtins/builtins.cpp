@@ -8,7 +8,7 @@
 namespace hoshidicts::lang {
 
 namespace {
-constexpr std::array<TextBuiltin, 14> text_table = {{
+constexpr std::array<TextBuiltin, 15> text_table = {{
     {"ja.nfkc", builtins::ja_nfkc},
     {"ja.katakanaToHiragana", builtins::ja_katakana_to_hiragana},
     {"ja.hiraganaToKatakana", builtins::ja_hiragana_to_katakana},
@@ -19,6 +19,7 @@ constexpr std::array<TextBuiltin, 14> text_table = {{
     {"ja.expandIterationMarks", builtins::ja_expand_iteration_marks},
     {"ja.kanjiNumbers", builtins::ja_kanji_numbers},
     {"ja.stripMiddleDots", builtins::ja_strip_middle_dots},
+    {"ja.stretchedAdjective", builtins::ja_stretched_adjective},
     {"hangul.disassemble", builtins::hangul_disassemble},
     {"hangul.assemble", builtins::hangul_assemble},
     {"vi.toneMarksOld", builtins::vi_tone_marks_old},

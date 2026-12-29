@@ -332,9 +332,27 @@ void numbers_to_kanji(const std::u32string& text, std::u32string& result) {
 void strip_middle_dots(const std::u32string& text, std::u32string& result) {
   result.clear();
   result.reserve(text.size());
-  for (char32_t c : text) {
-    if (c != KATAKANA_MIDDLE_DOT) {
-      result += c;
+  for (size_t i = 0; i < text.size(); i++) {
+    if (text[i] != KATAKANA_MIDDLE_DOT || i + 1 == text.size()) {
+      result += text[i];
+    }
+  }
+}
+
+// Katakana that ends in ーイ (スゴーイ, ヤバーイ, デッカーイ) as hiragana that keeps
+// its ー: すごーい, which collapse_emphatic_sequences makes すごい, where
+// katakana_to_hiragana makes it すごうい.
+void stretched_adjective(const std::u32string& text, std::u32string& result) {
+  result.assign(text);
+  const auto katakana = [](char32_t c) {
+    return is_in_range(c, KATAKANA_CONVERSION_RANGE_START, KANA_PROLONGED_SOUND_MARK) && c != KATAKANA_MIDDLE_DOT;
+  };
+  if (text.size() < 3 || !text.ends_with(U"ーイ") || !std::ranges::all_of(text, katakana)) {
+    return;
+  }
+  for (char32_t& c : result) {
+    if (is_in_range(c, KATAKANA_CONVERSION_RANGE_START, KATAKANA_SMALL_KA - 1)) {
+      c = static_cast<char32_t>(c - (KATAKANA_CONVERSION_RANGE_START - HIRAGANA_CONVERSION_RANGE_START));
     }
   }
 }
@@ -365,6 +383,7 @@ void ja_standardize_kanji(const std::u32string& in, std::u32string& out) { stand
 void ja_expand_iteration_marks(const std::u32string& in, std::u32string& out) { expand_iteration_marks(in, out); }
 void ja_kanji_numbers(const std::u32string& in, std::u32string& out) { numbers_to_kanji(in, out); }
 void ja_strip_middle_dots(const std::u32string& in, std::u32string& out) { strip_middle_dots(in, out); }
+void ja_stretched_adjective(const std::u32string& in, std::u32string& out) { stretched_adjective(in, out); }
 
 // NekoPara's cat speech says にゃ for な (できにゃい), and also for だ, ら, ま and
 // じゃ (ダメにゃって, いにゃっしゃい, わかりにゃした, いいにゃない). Each にゃ is

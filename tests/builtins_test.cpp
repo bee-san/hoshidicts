@@ -145,6 +145,12 @@ int main() {
       {"ja.expandIterationMarks", u8"いすゞ", u8"いすず"},
       {"ja.kanjiNumbers", u8"１２", u8"一二"},
       {"ja.stripMiddleDots", u8"ア・イ", u8"アイ"},
+      {"ja.stripMiddleDots", u8"ア・イ・", u8"アイ・"},
+      {"ja.stretchedAdjective", u8"スゴーイ", u8"すごーい"},
+      {"ja.stretchedAdjective", u8"デッカーイ", u8"でっかーい"},
+      {"ja.stretchedAdjective", u8"シーに", u8"シーに"},
+      {"ja.stretchedAdjective", u8"ーイ", u8"ーイ"},
+      {"ja.stretchedAdjective", u8"ア・スゴーイ", u8"ア・スゴーイ"},
   };
   for (const auto& c : japanese) {
     check(c.builtin, c.input, c.expected);
@@ -173,8 +179,8 @@ int main() {
   // Every builtin of the table is known.
   for (const char* name : {"ja.nfkc", "ja.katakanaToHiragana", "ja.hiraganaToKatakana", "ja.collapseEmphatic",
                            "ja.collapseEmphaticFull", "ja.fullwidthAlphanumeric", "ja.standardizeKanji",
-                           "ja.expandIterationMarks", "ja.kanjiNumbers", "ja.stripMiddleDots", "hangul.disassemble",
-                           "hangul.assemble", "vi.toneMarksOld", "vi.toneMarksNew"}) {
+                           "ja.expandIterationMarks", "ja.kanjiNumbers", "ja.stripMiddleDots", "ja.stretchedAdjective",
+                           "hangul.disassemble", "hangul.assemble", "vi.toneMarksOld", "vi.toneMarksNew"}) {
     ++cases;
     if (hoshidicts::lang::find_text_builtin(name) == nullptr) {
       ++failures;
