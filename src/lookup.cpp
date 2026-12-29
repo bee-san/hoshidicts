@@ -214,7 +214,10 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
   if (options.neko_speech || options.prefer_written) {
     option_storage = options.language_options;
     if (options.neko_speech) option_storage.emplace_back("nekoSpeech");
-    if (options.prefer_written) option_storage.emplace_back("stretchedAdjective");
+    // Only for a text it can change: it would run for every prefix.
+    if (options.prefer_written && (lookup_string.contains("ーイ") || lookup_string.contains("ｰｲ"))) {
+      option_storage.emplace_back("stretchedAdjective");
+    }
     option_ids = option_storage;
   }
   // The request's options, a sorted set (section 7.4).
@@ -269,8 +272,9 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
   // results are materialized, so it outlives term_store.
   BlobPins pins;
   std::vector<Candidate> candidates;
-  // With prefer_written, each candidate's longest match that no preprocessor
-  // changed; a matched_len of 0 when it has none.
+  // With prefer_written, the longest match no preprocessor changed of each
+  // candidate that has a longer one that a preprocessor did change, by the
+  // candidate's index; a matched_len of 0 for the others.
   std::vector<Candidate> unchanged;
   ankerl::unordered_dense::map<uint64_t, uint32_t> index;
   std::vector<Deinflections> deinflection_store;
@@ -387,6 +391,22 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
         if (whole_word) {
           existing->whole_word_len = std::max(existing->whole_word_len, matched_len);
         }
+        if (options.prefer_written && (better ? existing->steps == 0 && steps > 0 : steps == 0 && existing->steps > 0)) {
+          const auto at = static_cast<size_t>(existing - candidates.data());
+          if (unchanged.size() <= at) unchanged.resize(at + 1);
+          if (better) {
+            unchanged[at] = *existing;
+          } else if (matched_len > unchanged[at].matched_len) {
+            unchanged[at] = Candidate{.matched_len = matched_len,
+                                      .base = base,
+                                      .index = di,
+                                      .form = form,
+                                      .term = &term,
+                                      .store_index = store_index,
+                                      .steps = steps,
+                                      .reference = reference};
+          }
+        }
         if (better) {
           existing->matched_len = matched_len;
           existing->base = base;
@@ -412,20 +432,6 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
                                        .confirmed_rank = reference != nullptr && reference->confirms ? reference->sequence
                                                                                                      : UINT32_MAX,
                                        .whole_word_len = whole_word ? matched_len : 0});
-      }
-      if (options.prefer_written && steps == 0) {
-        const size_t at = existing != nullptr ? static_cast<size_t>(existing - candidates.data()) : candidates.size() - 1;
-        unchanged.resize(candidates.size());
-        if (matched_len > unchanged[at].matched_len) {
-          unchanged[at] = Candidate{.matched_len = matched_len,
-                                    .base = base,
-                                    .index = di,
-                                    .form = form,
-                                    .term = &term,
-                                    .store_index = store_index,
-                                    .steps = steps,
-                                    .reference = reference};
-        }
       }
     }
     term_store.push_back(std::move(terms));
@@ -950,8 +956,7 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
   // from a dictionary ranked at least as high: scores of two dictionaries do
   // not compare, and a name the user ranks first stays first. A term that is
   // also there unchanged is listed as that match instead.
-  if (!unchanged.empty()) {
-    unchanged.resize(candidates.size());
+  if (options.prefer_written) {
     std::vector<const Candidate*> written;
     for (const auto& c : candidates) {
       if (c.steps == 0 && c.depth() == 0 && c.term->first_glossary != UINT32_MAX && c.term->expression == *c.form &&
@@ -969,7 +974,8 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
         }
       }
       if (behind == 0) continue;
-      if (const Candidate& u = unchanged[i]; u.matched_len != 0) {
+      if (i < unchanged.size() && unchanged[i].matched_len != 0) {
+        const Candidate& u = unchanged[i];
         c.matched_len = u.matched_len;
         c.base = u.base;
         c.index = u.index;
