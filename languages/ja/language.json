@@ -45,6 +45,12 @@
         "variants": [[{"builtin": "ja.katakanaToHiragana"}], [{"builtin": "ja.hiraganaToKatakana"}]]
       },
       {
+        "id": "stretchedAdjective",
+        "name": "Read a stretched katakana adjective as hiragana",
+        "optional": true,
+        "variants": [[{"builtin": "ja.stretchedAdjective"}]]
+      },
+      {
         "id": "collapseEmphaticSequences",
         "name": "Collapse emphatic character sequences",
         "variants": [[{"builtin": "ja.collapseEmphatic"}], [{"builtin": "ja.collapseEmphaticFull"}]]

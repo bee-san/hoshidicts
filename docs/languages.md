@@ -576,6 +576,7 @@ tested in the engine.
 | `ja.fullwidthAlphanumeric` | ja | `alphanumeric_to_fullwidth`. |
 | `ja.standardizeKanji` | ja | The kanji-processor variant table (`kanji_variants.cpp`). |
 | `ja.expandIterationMarks`, `ja.kanjiNumbers`, `ja.stripMiddleDots` | ja | Today's three hoshidicts-only processors. |
+| `ja.stretchedAdjective` | ja (optional) | Katakana that ends in ーイ as hiragana that keeps its ー (スゴーイ → すごーい), for `LookupOptions::prefer_written`. |
 | `ja.nekoSpeech` | ja (variant pass) | NekoPara cat speech (section 11.4). |
 | `hangul.disassemble`, `hangul.assemble` | ko | Hangul syllables to jamo and back, matching [hangul-js](https://github.com/e-/Hangul.js) as Yomitan's Korean rules expect, including compound jamo. |
 | `vi.toneMarksOld`, `vi.toneMarksNew` | vi | Yomitan's `normalizeDiacritics`: moves the tone mark to the old-style or new-style vowel. Its regular expressions use lookbehind and case-insensitive matching, which the dialect excludes, so it is code. |
@@ -1757,6 +1758,7 @@ typedef struct hd_language_request {
   size_t language_option_count;
   const char* const* pos_filter_exempt;
   size_t pos_filter_exempt_count;
+  int prefer_written;                   // 1: LookupOptions::prefer_written, for Japanese
 } hd_language_request;
 
 hd_lookup* hd_lookup_new_with_languages(hd_query* q, const hd_languages* languages);

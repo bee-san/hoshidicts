@@ -638,6 +638,7 @@ void read_request(const hd_language_request* request, LookupOptions& options) {
   if (HD_REQUEST_HAS(request, pos_filter_exempt) && HD_REQUEST_HAS(request, pos_filter_exempt_count)) {
     options.pos_filter_exempt = strings(request->pos_filter_exempt, request->pos_filter_exempt_count);
   }
+  options.prefer_written = HD_REQUEST_HAS(request, prefer_written) && request->prefer_written != 0;
 }
 
 thread_local std::string last_lookup_error;

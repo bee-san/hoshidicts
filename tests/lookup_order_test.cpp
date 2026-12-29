@@ -705,6 +705,61 @@ int main() {
     }
   }
 
+  // --- LookupOptions::prefer_written, off by default. --------------------------
+  {
+    const std::filesystem::path out5 = root / "out5";
+    std::filesystem::create_directories(out5);
+    const auto dictionary = [&](const std::string& title, const std::string& bank) {
+      return import_dict(root, out5, title,
+                         {{"index.json", R"({"title":")" + title + R"(","format":3,"revision":"1"})"},
+                          {"term_bank_1.json", bank}});
+    };
+    const std::string words = dictionary("words", R"([["だ","だ","","",500,["to be"],1,""],)"
+                                                  R"(["ダナ","ダナ","","",10,["Dana"],2,""],)"
+                                                  R"(["凄い","すごい","","adj-i",400,["great"],3,""],)"
+                                                  R"(["素","す","","",300,["plain"],4,""],)"
+                                                  R"(["かわいい","かわいい","","adj-i",400,["cute"],5,""],)"
+                                                  R"(["カワイ","カワイ","","",5,["Kawai"],6,""],)"
+                                                  R"(["は","は","","",600,["topic"],7,""],)"
+                                                  R"(["ハート","ハート","","",200,["heart"],8,""]])");
+    const std::string names = dictionary("names", R"([["ダメナ","ダメナ","","",10,["Damena"],1,""]])");
+    DictionaryQuery query;
+    check(query.add_term_dict(words), "add words");
+    check(query.add_term_dict(names), "add names");
+    Lookup lookup(query, deinflector);
+    LookupOptions on;
+    on.prefer_written = true;
+    const auto find = [&](const std::string& text, const LookupOptions& options, int max_results = 16) {
+      std::vector<std::string> out;
+      for (const auto& r : lookup.lookup(text, max_results, 16, options)) {
+        out.push_back(r.matched + ">" + r.term.expression + (r.trace.empty() ? "" : "*"));
+      }
+      return out;
+    };
+    const auto expect = [&](const std::string& text, const std::vector<std::string>& want) {
+      const auto got = find(text, on);
+      check(same(got, want), text + ", prefer_written: expected " + join(want) + ", got " + join(got));
+    };
+    expect("だな。", {"だ>だ", "だな>ダナ"});
+    check(same(find("だな。", on, 1), {"だ>だ"}), "だな。, prefer_written, max_results 1");
+    expect("ダナさん", {"ダナ>ダナ", "ダ>だ"});
+    expect("カワイイじゃない", {"カワイイ>かわいい", "カワイ>カワイ"});
+    // は is no word where ー goes on.
+    expect("はーと", {"はーと>ハート", "は>は"});
+    expect("スゴーイ！", {"スゴーイ>凄い", "ス>素"});
+    expect("ｽﾞ", {});
+    expect("す\u3099", {});
+    expect("ｽです", {"ｽ>素"});
+    // A name from a dictionary ranked above the shorter word's stays first,
+    // whatever the two scores; below it, it goes behind.
+    expect("だめな", {"だ>だ", "だめな>ダメナ"});
+    check(query.set_dict_order({names, words}), "names first");
+    expect("だめな", {"だめな>ダメナ", "だ>だ"});
+    // Off: the longest match, as Yomitan.
+    check(same(find("だな。", {}), {"だな>ダナ", "だ>だ"}), "だな。, off: " + join(find("だな。", {})));
+    check(same(find("ｽﾞ", {}), {"ｽ>素"}), "ｽﾞ, off: " + join(find("ｽﾞ", {})));
+  }
+
   std::filesystem::remove_all(root);
   if (failures) {
     std::fprintf(stderr, "%d failure(s)\n", failures);

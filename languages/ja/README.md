@@ -78,6 +78,12 @@ it with that code, kept in `tests/reference/` (`docs/languages.md`, sections
 - `hoshidicts-cli eval-language` and the lookup timings against Jitendex are
   recorded in `docs/benchmarks-languages.md`.
 
+## Our own processor
+
+`stretchedAdjective` (スゴーイ is すごい) is not Yomitan's. It is optional and off
+unless a request sets `LookupOptions::prefer_written` or names it, so the parity
+tests hold as before.
+
 ## Known gaps
 
 - Romaji input (Yomitan's `alphabeticToHiragana`) is not offered, as before.

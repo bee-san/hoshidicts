@@ -110,6 +110,10 @@ struct Candidate {
   // depth().
   uint32_t rank_depth = 0;
   unsigned char standing = 0;
+  // Set just before sorting: the matched length it ranks with, twice, plus one;
+  // one less puts it after every match of that length (LookupOptions::
+  // prefer_written).
+  size_t place = 0;
 
   const Deinflection& deinflection() const { return base[index]; }
   // The trace length: the deinflection's, plus the reference's rules.
@@ -121,6 +125,19 @@ struct Candidate {
   // at its matched length (section 9.6).
   bool whole_word() const { return whole_word_len == matched_len; }
 };
+
+// ﾞ, ﾟ and their combining forms, which belong to the kana before them.
+bool is_voiced_mark(uint32_t c) { return c == 0xFF9E || c == 0xFF9F || c == 0x3099 || c == 0x309A; }
+
+// No word ends before one of these: ー, ん, っ and the small kana.
+bool continues_word(uint32_t c) {
+  return c != 0 && std::u32string_view(U"ーんンっッぁぃぅぇぉゃゅょァィゥェォャュョ").contains(static_cast<char32_t>(c));
+}
+
+// The code point of `text` that starts at byte `at`, or 0 at its end.
+uint32_t code_point_at(std::string_view text, size_t at) {
+  return at < text.size() ? static_cast<uint32_t>(utf8::peek_next(text.begin() + static_cast<std::ptrdiff_t>(at), text.end())) : 0;
+}
 
 uint64_t key_hash(std::string_view expression, std::string_view reading) {
   return XXH3_64bits_withSeed(reading.data(), reading.size(), XXH3_64bits(expression.data(), expression.size()));
@@ -190,12 +207,14 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
   const lang::TransformSet* transforms = pack.transforms.get();
 
   // The request's language options (section 4.7); neko_speech means the
-  // Japanese pack's nekoSpeech pass.
+  // Japanese pack's nekoSpeech pass, prefer_written its stretchedAdjective
+  // processor.
   std::vector<std::string> option_storage;
   std::span<const std::string> option_ids = options.language_options;
-  if (options.neko_speech) {
+  if (options.neko_speech || options.prefer_written) {
     option_storage = options.language_options;
-    option_storage.emplace_back("nekoSpeech");
+    if (options.neko_speech) option_storage.emplace_back("nekoSpeech");
+    if (options.prefer_written) option_storage.emplace_back("stretchedAdjective");
     option_ids = option_storage;
   }
   // The request's options, a sorted set (section 7.4).
@@ -250,6 +269,9 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
   // results are materialized, so it outlives term_store.
   BlobPins pins;
   std::vector<Candidate> candidates;
+  // With prefer_written, each candidate's longest match that no preprocessor
+  // changed; a matched_len of 0 when it has none.
+  std::vector<Candidate> unchanged;
   ankerl::unordered_dense::map<uint64_t, uint32_t> index;
   std::vector<Deinflections> deinflection_store;
   // The work budget all the searches of this lookup share (section 7.4).
@@ -390,6 +412,20 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
                                        .confirmed_rank = reference != nullptr && reference->confirms ? reference->sequence
                                                                                                      : UINT32_MAX,
                                        .whole_word_len = whole_word ? matched_len : 0});
+      }
+      if (options.prefer_written && steps == 0) {
+        const size_t at = existing != nullptr ? static_cast<size_t>(existing - candidates.data()) : candidates.size() - 1;
+        unchanged.resize(candidates.size());
+        if (matched_len > unchanged[at].matched_len) {
+          unchanged[at] = Candidate{.matched_len = matched_len,
+                                    .base = base,
+                                    .index = di,
+                                    .form = form,
+                                    .term = &term,
+                                    .store_index = store_index,
+                                    .steps = steps,
+                                    .reference = reference};
+        }
       }
     }
     term_store.push_back(std::move(terms));
@@ -604,6 +640,10 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
   // up, and merged into the candidates keeping the longest matched form.
   auto scan_prefix = [&](std::string_view search_str, size_t codepoints) {
     auto processor_results = lang::process_text(pack.preprocessors, search_str, enabled, nullptr, &search_budget);
+    // ｽ of ｽﾞ is no spelling of す.
+    if (options.prefer_written && is_voiced_mark(code_point_at(lookup_string, search_str.size()))) {
+      std::erase_if(processor_results, [](const lang::TextVariant& variant) { return variant.steps > 0; });
+    }
     if (!word_resolution && codepoints == scan_index::long_key_prefix_codepoints) {
       add_prefix_variants(processor_results);
     }
@@ -902,6 +942,49 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
     return reading_key(term_store[c.store_index], *c.term) == primary_reading;
   };
 
+  for (auto& c : candidates) {
+    c.place = c.matched_len * 2 + 1;
+  }
+  // LookupOptions::prefer_written: a match a preprocessor changed goes behind
+  // the longest shorter word that is there as written, scores higher and is
+  // from a dictionary ranked at least as high: scores of two dictionaries do
+  // not compare, and a name the user ranks first stays first. A term that is
+  // also there unchanged is listed as that match instead.
+  if (!unchanged.empty()) {
+    unchanged.resize(candidates.size());
+    std::vector<const Candidate*> written;
+    for (const auto& c : candidates) {
+      if (c.steps == 0 && c.depth() == 0 && c.term->first_glossary != UINT32_MAX && c.term->expression == *c.form &&
+          !continues_word(code_point_at(lookup_string, c.matched_len))) {
+        written.push_back(&c);
+      }
+    }
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      Candidate& c = candidates[i];
+      if (c.steps == 0 || c.term->first_glossary == UINT32_MAX) continue;
+      size_t behind = 0;
+      for (const Candidate* w : written) {
+        if (w->matched_len < c.matched_len && w->dict_rank <= c.dict_rank && w->term->score > c.term->score) {
+          behind = std::max(behind, w->matched_len);
+        }
+      }
+      if (behind == 0) continue;
+      if (const Candidate& u = unchanged[i]; u.matched_len != 0) {
+        c.matched_len = u.matched_len;
+        c.base = u.base;
+        c.index = u.index;
+        c.form = u.form;
+        c.term = u.term;
+        c.store_index = u.store_index;
+        c.steps = u.steps;
+        c.reference = u.reference;
+        c.place = c.matched_len * 2 + 1;
+      } else {
+        c.place = behind * 2;
+      }
+    }
+  }
+
   // The keys of section 9.6 after the trace length, set per candidate.
   // Metadata-only terms, which are ranked apart, keep standing 0.
   for (auto& c : candidates) {
@@ -967,6 +1050,9 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
       }
     }
 
+    if (a.place != b.place) {
+      return a.place > b.place;
+    }
     if (a.matched_len != b.matched_len) {
       return a.matched_len > b.matched_len;
     }
@@ -1072,7 +1158,7 @@ std::vector<LookupResult> Lookup::lookup_impl(const std::string& lookup_string, 
           return primary_a;
         }
       }
-      return a.matched_len > b.matched_len;
+      return a.place > b.place;
     };
     merged.reserve(metadata.size() + kept.size());
     std::ranges::merge(kept, metadata, std::back_inserter(merged), by_length);
