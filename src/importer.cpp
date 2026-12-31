@@ -180,6 +180,25 @@ void note_long_key(std::vector<std::pair<uint64_t, uint16_t>>& long_keys, std::s
 
 void setup_stream_exceptions(std::ofstream& stream) { stream.exceptions(std::ios::failbit | std::ios::badbit); }
 
+// A bank the archive declares bytes for but cannot give, or whose data does
+// not parse, would lose its rows without a word. Fail the import and name it,
+// as Yomitan's own schema check does; the wording follows PR #87 by AuroraWright.
+[[noreturn]] void throw_invalid_data(const std::string& name) {
+  throw std::runtime_error("invalid data in '" + name + "'");
+}
+
+// An entry of zero bytes is an empty bank; a non-empty entry that reads as
+// nothing is damaged, so the two cases cannot be told apart by content alone.
+bool is_empty_bank(const std::string& content, const SourceEntry& entry) {
+  if (!content.empty()) {
+    return false;
+  }
+  if (entry.uncompressed_size != 0) {
+    throw_invalid_data(entry.name);
+  }
+  return true;
+}
+
 bool is_bank_or_meta(const std::string& name) {
   return name.starts_with("term_bank_") || name.starts_with("term_meta_bank_") || name.starts_with("kanji_bank_") ||
          name.starts_with("kanji_meta_bank_") || name.starts_with("tag_bank_") || name == "styles.css" ||
@@ -420,15 +439,15 @@ void write_form_of(std::vector<char>& out, yomitan_parser::FormOfKind kind) {
   }
 }
 
-ProcessedFile process_term_bank(std::string content, const ZSTD_CDict* cdict) {
+ProcessedFile process_term_bank(std::string content, const SourceEntry& entry, const ZSTD_CDict* cdict) {
   ProcessedFile processed;
-  if (content.empty()) {
+  if (is_empty_bank(content, entry)) {
     return processed;
   }
 
   std::vector<Term> out;
   if (!yomitan_parser::parse_term_bank(content, out)) {
-    return processed;
+    throw_invalid_data(entry.name);
   }
 
   ZSTD_CCtx* cctx = ZSTD_createCCtx();
@@ -508,15 +527,15 @@ ProcessedFile process_term_bank(std::string content, const ZSTD_CDict* cdict) {
 
 // Term and kanji meta rows share one layout; `record_type` (1 for a term, 3 for
 // a kanji) keeps a kanji's frequency from answering a term with the same text.
-ProcessedFile process_meta_bank(std::string content, uint8_t record_type) {
+ProcessedFile process_meta_bank(std::string content, const SourceEntry& entry, uint8_t record_type) {
   ProcessedFile processed;
-  if (content.empty()) {
+  if (is_empty_bank(content, entry)) {
     return processed;
   }
 
   std::vector<Meta> out;
   if (!yomitan_parser::parse_meta_bank(content, out)) {
-    return processed;
+    throw_invalid_data(entry.name);
   }
 
   // The records repeat the bank's strings with fixed headers, so the bank's
@@ -546,15 +565,15 @@ ProcessedFile process_meta_bank(std::string content, uint8_t record_type) {
   return processed;
 }
 
-ProcessedFile process_kanji_bank(std::string content) {
+ProcessedFile process_kanji_bank(std::string content, const SourceEntry& entry) {
   ProcessedFile processed;
-  if (content.empty()) {
+  if (is_empty_bank(content, entry)) {
     return processed;
   }
 
   std::vector<Kanji> out;
   if (!yomitan_parser::parse_kanji_bank(content, out)) {
-    return processed;
+    throw_invalid_data(entry.name);
   }
 
   processed.data.reserve(content.size());
@@ -773,7 +792,8 @@ void write_terms(std::ofstream& file, std::vector<std::pair<uint64_t, uint64_t>>
         bytes_ahead += task_bytes[index];
       }
       try {
-        auto value = process_term_bank(source.read(files[index]), cdict);
+        auto value = process_term_bank(source.read(files[index]),
+                                       source.entries()[static_cast<size_t>(files[index])], cdict);
         {
           std::lock_guard lock(mutex);
           processed[index].emplace(std::move(value));
@@ -851,8 +871,9 @@ void write_terms(std::ofstream& file, std::vector<std::pair<uint64_t, uint64_t>>
   }
 #else
   for (int file_index : files) {
-    threads.push_back(std::async(
-        async_policy, [&source, file_index, cdict]() { return process_term_bank(source.read(file_index), cdict); }));
+    threads.push_back(std::async(async_policy, [&source, file_index, cdict]() {
+      return process_term_bank(source.read(file_index), source.entries()[static_cast<size_t>(file_index)], cdict);
+    }));
 
     if (threads.size() == max_threads) {
       write_processed(threads.front().get());
@@ -926,7 +947,8 @@ void write_meta(std::ofstream& file, std::vector<std::pair<uint64_t, uint64_t>>&
   for (int file_index : files) {
     threads.push_back(
         pool.submit([&source, file_index, record_type]() {
-          return process_meta_bank(source.read(file_index), record_type);
+          return process_meta_bank(source.read(file_index), source.entries()[static_cast<size_t>(file_index)],
+                                   record_type);
         }));
 
     if (threads.size() == max_threads) {
@@ -965,8 +987,9 @@ void write_kanji(std::ofstream& file, std::vector<std::pair<uint64_t, uint64_t>>
   };
 
   for (int file_index : files) {
-    threads.push_back(
-        pool.submit([&source, file_index]() { return process_kanji_bank(source.read(file_index)); }));
+    threads.push_back(pool.submit([&source, file_index]() {
+      return process_kanji_bank(source.read(file_index), source.entries()[static_cast<size_t>(file_index)]);
+    }));
 
     if (threads.size() == max_threads) {
       write_processed(threads.front().get());
