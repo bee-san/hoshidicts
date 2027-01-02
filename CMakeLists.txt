@@ -392,6 +392,11 @@ if(HOSHIDICTS_TESTS)
     target_link_libraries(data-descriptor-test PRIVATE hoshidicts)
     add_test(NAME data-descriptor COMMAND data-descriptor-test)
 
+    add_executable(damaged-bank-test tests/damaged_bank_test.cpp)
+    target_include_directories(damaged-bank-test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/external/libdeflate)
+    target_link_libraries(damaged-bank-test PRIVATE hoshidicts libdeflate_static)
+    add_test(NAME damaged-bank COMMAND damaged-bank-test)
+
     add_executable(long-key-scan-test tests/long_key_scan_test.cpp)
     target_link_libraries(long-key-scan-test PRIVATE hoshidicts)
     add_test(NAME long-key-scan COMMAND long-key-scan-test)

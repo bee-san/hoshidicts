@@ -18,6 +18,8 @@ The format is detected from the file contents, not the extension.
 
 A term bank row whose definitions hold form-of references (`[term, [rules]]`, as wiktionary-to-yomitan dictionaries write them) is flagged in its record; the references stay in the glossary. Packs whose `lookup.formOf` is `follow` read them through the flag (`docs/languages.md` 9.10), so a dictionary imported before the flag existed must be imported again for its references to be followed. A dictionary without such rows imports byte for byte as before.
 
+A term, meta or kanji bank whose compressed data cannot be read or whose rows do not parse fails the import with `invalid data in '<bank file>'` instead of installing the rest without its words. A tag bank that does not parse adds no tags and the import goes on.
+
 #### MDX / MDD import
 
 An `.mdx` file is imported directly, without an intermediate Yomitan archive: its entries are converted to Yomitan term banks of 10,000 rows as they are read, so memory use is bounded by the bank size, not the dictionary. The conversion follows [manabitan](https://github.com/ManabiIO/manabitan)'s MDX importer so the result renders the same way.
